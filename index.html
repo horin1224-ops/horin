@@ -1,0 +1,380 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>미니 스네이크</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* 레이아웃: 중앙 한 칸짜리 게임판, 위에 점수, 아래에 조작 패드 */
+  :root {
+    --bg: #eef1ec;
+    --fg: #1d2a22;
+    --muted: #5d6b62;
+    --board: #dfe6dc;
+    --grid: #d2dbcf;
+    --snake: #2f6f4e;
+    --snake-head: #1f5238;
+    --food: #d4542f;
+    --btn: #fbfcfa;
+    --btn-border: #c3cdc0;
+    --accent: #2f6f4e;
+    --on-accent: #ffffff;
+    --font-display: "Space Grotesk", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
+    --font-body: "Inter", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121915;
+      --fg: #e6efe8;
+      --muted: #94a69a;
+      --board: #1a241e;
+      --grid: #212d26;
+      --snake: #6fcf97;
+      --snake-head: #a6f0c3;
+      --food: #ff8a5c;
+      --btn: #1f2b24;
+      --btn-border: #33443a;
+      --accent: #6fcf97;
+      --on-accent: #0f1a14;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121915;
+    --fg: #e6efe8;
+    --muted: #94a69a;
+    --board: #1a241e;
+    --grid: #212d26;
+    --snake: #6fcf97;
+    --snake-head: #a6f0c3;
+    --food: #ff8a5c;
+    --btn: #1f2b24;
+    --btn-border: #33443a;
+    --accent: #6fcf97;
+    --on-accent: #0f1a14;
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    padding-block: 20px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap {
+    max-width: 420px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    line-height: 1.1;
+    margin: 0;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .scores {
+    display: flex;
+    gap: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  .scores div { display: flex; flex-direction: column; align-items: flex-end; }
+  .scores span {
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .scores b {
+    font-family: var(--font-display);
+    font-size: 1.4rem;
+    line-height: 1.1;
+  }
+  .board {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--board);
+    touch-action: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    padding: 16px;
+    background: color-mix(in srgb, var(--board) 72%, transparent);
+  }
+  .overlay[hidden] { display: none !important; }
+  .overlay h2 {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    margin: 0;
+  }
+  .overlay p { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+  .primary {
+    font: inherit;
+    font-weight: 600;
+    background: var(--accent);
+    color: var(--on-accent);
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 22px;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .pad {
+    display: grid;
+    grid-template-columns: repeat(3, 64px);
+    grid-template-rows: repeat(2, 56px);
+    gap: 8px;
+    justify-content: center;
+  }
+  .pad button {
+    font: inherit;
+    font-size: 1.3rem;
+    color: var(--fg);
+    background: var(--btn);
+    border: 1px solid var(--btn-border);
+    border-radius: 10px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .pad button:active { background: var(--board); }
+  .pad .up { grid-column: 2; grid-row: 1; }
+  .pad .left { grid-column: 1; grid-row: 2; }
+  .pad .down { grid-column: 2; grid-row: 2; }
+  .pad .right { grid-column: 3; grid-row: 2; }
+  .hint { margin: 0; text-align: center; color: var(--muted); font-size: 0.8rem; }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap">
+
+<div class="wrap">
+  <header>
+    <h1>미니 스네이크</h1>
+    <div class="scores">
+      <div><span>점수</span><b id="score">0</b></div>
+      <div><span>최고</span><b id="best">0</b></div>
+    </div>
+  </header>
+
+  <div class="board" id="board">
+    <canvas id="cv" width="400" height="400" aria-label="스네이크 게임판"></canvas>
+    <div class="overlay" id="overlay">
+      <h2 id="ov-title">준비됐나요?</h2>
+      <p id="ov-msg">사과를 먹으면 길어지고 빨라집니다.<br>벽이나 몸에 닿으면 끝납니다.</p>
+      <button class="primary" id="start" type="button">시작</button>
+    </div>
+  </div>
+
+  <div class="pad" aria-label="방향 버튼">
+    <button class="up" type="button" data-dir="up" aria-label="위">▲</button>
+    <button class="left" type="button" data-dir="left" aria-label="왼쪽">◀</button>
+    <button class="down" type="button" data-dir="down" aria-label="아래">▼</button>
+    <button class="right" type="button" data-dir="right" aria-label="오른쪽">▶</button>
+  </div>
+  <p class="hint">방향키 또는 WASD · 스페이스바 일시정지 · 화면 스와이프</p>
+</div>
+
+<script>
+(function () {
+  var N = 20, CELL = 20;
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var overlay = document.getElementById('overlay');
+  var ovTitle = document.getElementById('ov-title');
+  var ovMsg = document.getElementById('ov-msg');
+  var startBtn = document.getElementById('start');
+  var scoreEl = document.getElementById('score');
+  var bestEl = document.getElementById('best');
+
+  var DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  var snake, dir, queue, food, score, best = 0, state = 'idle', timer = null, delay;
+
+  try { best = parseInt(localStorage.getItem('mini-snake-best'), 10) || 0; } catch (e) {}
+  bestEl.textContent = best;
+
+  function css(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function reset() {
+    snake = [[10, 10], [9, 10], [8, 10]];
+    dir = 'right';
+    queue = [];
+    score = 0;
+    delay = 140;
+    scoreEl.textContent = 0;
+    placeFood();
+    draw();
+  }
+
+  function placeFood() {
+    var free = [];
+    for (var x = 0; x < N; x++) for (var y = 0; y < N; y++) {
+      if (!snake.some(function (s) { return s[0] === x && s[1] === y; })) free.push([x, y]);
+    }
+    food = free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  }
+
+  function turn(name) {
+    var last = queue.length ? queue[queue.length - 1] : dir;
+    var a = DIRS[last], b = DIRS[name];
+    if (a[0] + b[0] === 0 && a[1] + b[1] === 0) return;
+    if (name === last) return;
+    if (queue.length < 2) queue.push(name);
+  }
+
+  function step() {
+    if (queue.length) dir = queue.shift();
+    var d = DIRS[dir];
+    var head = [snake[0][0] + d[0], snake[0][1] + d[1]];
+    var hitWall = head[0] < 0 || head[1] < 0 || head[0] >= N || head[1] >= N;
+    var willGrow = food && head[0] === food[0] && head[1] === food[1];
+    var body = willGrow ? snake : snake.slice(0, -1);
+    var hitSelf = body.some(function (s) { return s[0] === head[0] && s[1] === head[1]; });
+    if (hitWall || hitSelf) return end();
+    snake.unshift(head);
+    if (willGrow) {
+      score += 10;
+      scoreEl.textContent = score;
+      delay = Math.max(70, delay - 4);
+      placeFood();
+      if (!food) return end(true);
+    } else {
+      snake.pop();
+    }
+    draw();
+    timer = setTimeout(step, delay);
+  }
+
+  function end(won) {
+    state = 'over';
+    clearTimeout(timer);
+    if (score > best) {
+      best = score;
+      bestEl.textContent = best;
+      try { localStorage.setItem('mini-snake-best', String(best)); } catch (e) {}
+    }
+    draw();
+    ovTitle.textContent = won ? '판을 가득 채웠어요' : '게임 끝';
+    ovMsg.innerHTML = '점수 ' + score + '점' + (score && score === best ? ' · 최고 기록' : '');
+    startBtn.textContent = '다시 하기';
+    overlay.hidden = false;
+    startBtn.focus();
+  }
+
+  function start() {
+    if (state === 'running') return;
+    if (state === 'over' || state === 'idle') reset();
+    state = 'running';
+    overlay.hidden = true;
+    clearTimeout(timer);
+    timer = setTimeout(step, delay);
+  }
+
+  function pause() {
+    if (state !== 'running') return;
+    state = 'paused';
+    clearTimeout(timer);
+    ovTitle.textContent = '일시정지';
+    ovMsg.textContent = '스페이스바나 버튼으로 이어서 하세요.';
+    startBtn.textContent = '계속';
+    overlay.hidden = false;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = css('--board');
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = css('--grid');
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var i = 1; i < N; i++) {
+      ctx.moveTo(i * CELL + 0.5, 0); ctx.lineTo(i * CELL + 0.5, cv.height);
+      ctx.moveTo(0, i * CELL + 0.5); ctx.lineTo(cv.width, i * CELL + 0.5);
+    }
+    ctx.stroke();
+    if (food) {
+      ctx.fillStyle = css('--food');
+      ctx.beginPath();
+      ctx.arc(food[0] * CELL + CELL / 2, food[1] * CELL + CELL / 2, CELL * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    var body = css('--snake'), head = css('--snake-head');
+    snake.forEach(function (s, idx) {
+      ctx.fillStyle = idx === 0 ? head : body;
+      roundRect(s[0] * CELL + 1.5, s[1] * CELL + 1.5, CELL - 3, CELL - 3, 5);
+      ctx.fill();
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    var map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+                w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
+    if (map[e.key]) {
+      e.preventDefault();
+      if (state === 'idle' || state === 'paused') start();
+      if (state === 'running') turn(map[e.key]);
+    } else if (e.key === ' ') {
+      if (document.activeElement === startBtn) return;
+      e.preventDefault();
+      if (state === 'running') pause(); else start();
+    }
+  });
+
+  startBtn.addEventListener('click', start);
+  Array.prototype.forEach.call(document.querySelectorAll('.pad button'), function (b) {
+    b.addEventListener('click', function () {
+      if (state === 'idle' || state === 'paused') start();
+      if (state === 'running') turn(b.getAttribute('data-dir'));
+    });
+  });
+
+  var sx = 0, sy = 0;
+  var board = document.getElementById('board');
+  board.addEventListener('touchstart', function (e) {
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+  }, { passive: true });
+  board.addEventListener('touchend', function (e) {
+    var t = e.changedTouches[0];
+    var dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+    var name = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+    if (state === 'running') turn(name);
+  }, { passive: true });
+
+  var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq && mq.addEventListener) mq.addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  reset();
+})();
+</script>
+
+</body></html>
